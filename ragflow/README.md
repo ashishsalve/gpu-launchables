@@ -16,7 +16,7 @@ Chat with your documents on your own GPU. [RAGFlow](https://github.com/infiniflo
 | Runs | RAGFlow 1.0 web UI and API, two vLLM servers (chat and embeddings), Infinity, MySQL, Silo object store, Apache Kvrocks and NATS: eight services under Docker Compose |
 | Default compute | 1x NVIDIA L40S 48GB on AWS (g6e.xlarge), stoppable; you can pick another GPU on the deploy page |
 | Disk | 256 GiB |
-| Ready in | about 22 minutes on a fresh deploy (2026-11-15) |
+| Ready in | about 25 minutes to the health check and about 27 minutes until the chat model answered, on a fresh deploy (2026-11-15) |
 | Cost | about $2.23/hr on the default compute (console, 2026-11-15); storage is billed while stopped |
 | Secrets | HF_TOKEN (optional); no default passwords |
 | Licences | RAGFlow, Infinity, vLLM, Kvrocks and NATS Apache-2.0; Silo AGPL-3.0-or-later; MySQL GPL-2.0; Qwen3 models Apache-2.0 |
@@ -24,7 +24,7 @@ Chat with your documents on your own GPU. [RAGFlow](https://github.com/infiniflo
 
 Current versions: infiniflow/ragflow:v1.0.0, vllm/vllm-openai:v0.33.0, infiniflow/infinity:v0.7.5-x64-v3, mysql:8.0.40, pgsty/silo:RELEASE.2026-08-06T00-00-00Z, apache/kvrocks:2.16.0, nats:2.14.2
 
-Last smoke: 2026-11-15, fresh deploy on one NVIDIA L40S 48GB. All eight services were up about 22 minutes after launch (most of it pulling the vLLM image); health, chat and embeddings all answered.
+Last smoke: 2026-11-15, fresh deploy on one NVIDIA L40S 48GB. All eight services were up about 22 minutes after launch (most of it pulling the vLLM image), the health check answered at about 25 minutes and the chat model at about 27 minutes; health, chat and embeddings all answered.
 
 ## Contents
 
@@ -67,7 +67,7 @@ Last smoke: 2026-11-15, fresh deploy on one NVIDIA L40S 48GB. All eight services
 ## Deploy in three steps
 
 1. Click Launch on Brev, keep the NVIDIA L40S or pick another GPU, keep `MODEL=Qwen/Qwen3-8B` (or choose `Qwen/Qwen3-4B-Instruct-2507` for a 24 GB GPU), optionally add HF_TOKEN, and deploy.
-2. Wait until the instance shows Running and the open-ragflow link loads the RAGFlow sign-in page. A fresh deploy took about 22 minutes, most of it pulling the vLLM image and downloading the chat model. The models keep loading in the background; follow progress from a terminal on the instance with `docker logs -f ragflow-vllm-chat-1`. The chat model is ready when the log shows the server listening on port 8000.
+2. Wait until the instance shows Running and the open-ragflow link loads the RAGFlow sign-in page. On a fresh deploy (2026-11-15) the RAGFlow health check answered after about 25 minutes and the chat model after about 27 minutes, most of it pulling the vLLM image. The models keep loading in the background; follow progress from a terminal on the instance with `docker logs -f ragflow-vllm-chat-1`. The chat model is ready when the log shows the server listening on port 8000.
 3. Click **open-ragflow**, register an account on the sign-in page, and connect the local models as shown in Try it first. The first account you register is yours; the page is reachable only through your Brev login.
 
 ## Try it first
@@ -97,7 +97,7 @@ curl -fsS http://localhost:8000/v1/chat/completions -H 'Content-Type: applicatio
 - vLLM serves the chat model on port 8000 and the embedding model on port 8001, both bound to the instance loopback only. Inside the stack, RAGFlow reaches them as `vllm-chat:8000` and `vllm-embed:8000`.
 - Document parsing (layout analysis and OCR) runs on the CPU; the GPU serves the two models.
 - MySQL, the object store, Kvrocks, NATS and Infinity have no published ports and are not reachable from outside the instance.
-- Every service has `restart: unless-stopped`, so the stack comes back by itself after a stop and start.
+- Every service is set to `restart: unless-stopped`.
 
 <details>
 <summary>Advanced: internal passwords and the admin console</summary>
@@ -140,12 +140,12 @@ All data is on the instance under `/home/ubuntu/workspace/ragflow` (`$HOME/works
 | `$HOME/workspace/ragflow/logs` | RAGFlow logs |
 | `$HOME/workspace/ragflow/secrets` | internal passwords generated on first start |
 
-These folders survive **Stop** and are destroyed by **Delete**.
+Data lives under `$HOME/workspace/ragflow` on the instance disk. **Delete** destroys it.
 
 ## Stop, start and delete
 
-- **Stop** pauses GPU billing. Storage keeps billing while stopped. Your data folders, models and settings are kept.
-- **Start** it again: every service comes back by itself (`restart: unless-stopped`) with the same model; no parameter needs re-entering. The models reload from the local cache, which takes a few minutes.
+- **Stop** pauses GPU billing. Storage keeps billing while stopped.
+- **Start** it again from the Brev console. The services are set to `restart: unless-stopped`. If the open-ragflow link does not load after a start, run `docker ps` on the instance to check them.
 - **Delete** ends all billing and destroys the instance and all data on it. It cannot be undone. Export anything you need first, for example:
 
 ```
@@ -157,7 +157,7 @@ scp -r INSTANCE_NAME:~/workspace/ragflow/minio ./ragflow-documents
 <details>
 <summary>The open-ragflow link does not load right after deploy</summary>
 
-A fresh deploy took about 22 minutes, most of it pulling the vLLM image and downloading the chat model. RAGFlow starts only after its database, object store, cache, queue and Infinity accept connections. Wait, then reload the link. Follow the chat model with `docker logs -f ragflow-vllm-chat-1`.
+On a fresh deploy (2026-11-15) the RAGFlow health check answered after about 25 minutes and the chat model after about 27 minutes, most of it pulling the vLLM image. RAGFlow starts only after its database, object store, cache, queue and Infinity accept connections. Wait, then reload the link. Follow the chat model with `docker logs -f ragflow-vllm-chat-1`.
 
 </details>
 
@@ -190,11 +190,11 @@ At least 40 GB of VRAM for the default chat model, Qwen/Qwen3-8B; the default is
 
 ### Does anything leave the instance?
 
-Your documents, vectors, chats and accounts stay on the instance, and the models run on its GPU. On first start the instance downloads the container images and the Hugging Face models; after that the models load from the local cache.
+Your documents, vectors, chats and accounts stay on the instance, and the models run on its GPU. On first start the instance downloads the container images and the Hugging Face models into `$HOME/workspace/ragflow/hf-cache`.
 
 ### Where does my data live?
 
-Under `/home/ubuntu/workspace/ragflow` on the instance. It survives Stop and is destroyed by Delete.
+Under `/home/ubuntu/workspace/ragflow` on the instance disk. Delete destroys it.
 
 ### Can I run this on my own hardware?
 

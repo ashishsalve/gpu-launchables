@@ -14,17 +14,17 @@ A private chat assistant on your own GPU. [vLLM](https://github.com/vllm-project
 | Quick facts | |
 | --- | --- |
 | Runs | vLLM v0.33.0 (OpenAI-compatible server) and Open WebUI v0.13.3, two containers under Docker Compose |
-| Default compute | 1x NVIDIA L40S 48GB on Crusoe (l40s-48gb.1x), stoppable; you can pick another GPU on the deploy page |
+| Default compute | 1x NVIDIA L40S 48GB on AWS (g6e.xlarge), stoppable; you can pick another GPU on the deploy page |
 | Disk | 128 GiB |
-| Ready in | about 17 minutes to the first chat answer on a fresh deploy (2026-11-14) |
-| Cost | about $1.74/hr on the default compute (console, 2026-11-15); storage is billed while stopped |
+| Ready in | about 20 minutes to the first chat answer on a fresh deploy (2026-12-03) |
+| Cost | about $2.25/hr on the default compute (console, 2026-12-03); storage is billed while stopped |
 | Secrets | `HF_TOKEN`, optional, only for gated models |
 | Licences | vLLM Apache-2.0, Open WebUI License; each model carries its own licence |
 | Guide | https://www.9owls.com/launchables/open-webui-vllm/ |
 
 Current versions: vLLM v0.33.0 (vllm/vllm-openai:v0.33.0), Open WebUI v0.13.3 (ghcr.io/open-webui/open-webui:v0.13.3)
 
-Last smoke: 2026-11-14, fresh deploy on one NVIDIA L40S 48GB with Qwen/Qwen3-8B. The first chat answer arrived about 17 minutes after launch.
+Last smoke: 2026-12-03, fresh deploy on one NVIDIA L40S 48GB on AWS (g6e.xlarge) with Qwen/Qwen3-8B. The first chat answer arrived 20 minutes after launch; vLLM generated about 46 tokens/s for one request and about 340 tokens/s in total for 8 concurrent requests.
 
 ## Contents
 
@@ -55,7 +55,7 @@ The vLLM image is built on CUDA 13.0, so the instance's NVIDIA driver must suppo
 ## Deploy in three steps
 
 1. Click Launch on Brev, keep the NVIDIA L40S or pick another GPU, choose a `MODEL` (or keep `Qwen/Qwen3-8B`), and deploy. Add `HF_TOKEN` only for a gated model.
-2. Wait until the instance shows Running and the **chat-in-open-webui** link loads. The chat page opens before the model download finishes; on the 2026-11-14 fresh deploy the first chat answer arrived about 17 minutes after launch.
+2. Wait until the instance shows Running and the **chat-in-open-webui** link loads. The chat page opens before the model download finishes; on the 2026-12-03 fresh deploy the first chat answer arrived 20 minutes after launch.
 3. Open **chat-in-open-webui** and create an account right away: the first account you create becomes the Open WebUI admin. Wait for the model to appear in the model picker, then chat.
 
 ## Try it first
@@ -76,7 +76,7 @@ Replace `Qwen/Qwen3-8B` with your `MODEL` if you picked another one.
 - vLLM serves the `MODEL` you chose on port 8000 with an OpenAI-compatible API (`--max-model-len 16384`, `--gpu-memory-utilization 0.90`). The API is bound to the instance itself (localhost only) and is not exposed publicly.
 - Open WebUI listens on port 8080 and is reached through the authenticated Brev Secure Link **chat-in-open-webui**. It talks to vLLM inside the instance.
 - The model runs on the instance GPU. Nothing you type leaves the instance.
-- Both containers use `restart: unless-stopped`, so they come back by themselves after a stop and start.
+- A stop removes both containers and a start creates them again from `compose.yaml`; see [Stop, start and delete](#stop-start-and-delete).
 
 <details>
 <summary>Advanced: model sizes and GPU memory</summary>
@@ -121,20 +121,44 @@ Models and chats live on the instance:
 - Models (Hugging Face cache): `/home/ubuntu/workspace/huggingface` (`~/workspace/huggingface`)
 - Chats, users and settings: `/home/ubuntu/workspace/open-webui` (`~/workspace/open-webui`)
 
-They survive a stop and start of the instance. They are removed when the instance is deleted.
+In our 2026-12-03 test on GCP g2-standard-8 (1x NVIDIA L4), files under `~/workspace` survived a stop and start of the instance. They are removed when the instance is deleted.
 
 ## Stop, start and delete
 
-- **Stop** the instance from the Brev console when you are not using it. Your models and chats are kept. Storage is still billed while the instance is stopped.
-- **Start** it again: both containers start again by themselves (`restart: unless-stopped`) with the same settings, and the model loads from the local cache without a new download.
+- **Stop** the instance from the Brev console when you are not using it. Storage is still billed while the instance is stopped.
+- **Start** it again when you need it. A stop removes both containers, and a start creates them again from `compose.yaml`.
 - **Delete** the instance when you are finished. This removes the instance and all of its data, including downloaded models and chat history.
+
+Stop and start on the default AWS g6e.xlarge has not been tested yet. In our 2026-12-03 test on GCP g2-standard-8 (1x NVIDIA L4), with one stop and one start, we saw this:
+
+- The files under `~/workspace`, including the model cache in `~/workspace/huggingface`, were still there after the start, so the model loaded from the local cache without a new download.
+- The containers did not come back by themselves. After `sudo systemctl start docker-compose.service` they were created again and vLLM was ready about 4 minutes later.
+- The containers came back with the default settings: `MODEL` `Qwen/Qwen3-8B` and no `HF_TOKEN`.
+
+If the chat does not come back within a few minutes after a start, open a terminal with `brev shell INSTANCE_NAME` and run `sudo systemctl start docker-compose.service`. If you deployed with another `MODEL` or with `HF_TOKEN`, check the model in the chat's model picker; if it is back on the default, enter your settings again from the instance terminal (shown below) or deploy a new instance with your settings.
+
+To enter `MODEL` (and, for a gated model, `HF_TOKEN`) again after a start, run this on the instance with your own model name. The token is read without being shown; press Enter for none.
+
+```
+cd ~/workspace
+read -rsp 'HF_TOKEN: ' HF_TOKEN; echo
+export HF_TOKEN MODEL=openai/gpt-oss-20b
+sudo --preserve-env=HF_TOKEN,MODEL docker compose up -d
+```
 
 ## Troubleshooting
 
 <details>
+<summary>The chat does not come back after a start</summary>
+
+Open a terminal with `brev shell INSTANCE_NAME` and run `sudo systemctl start docker-compose.service`, then wait for the model to load. In our 2026-12-03 test on GCP g2-standard-8 (1x NVIDIA L4) this took about 4 minutes from the local cache, and the stack came back with the default `MODEL`; see [Stop, start and delete](#stop-start-and-delete) to use your own model again.
+
+</details>
+
+<details>
 <summary>The model does not appear in the model picker</summary>
 
-The chat page opens before vLLM has downloaded and loaded the model. On a fresh deploy the first answer arrived about 17 minutes after launch; a larger `MODEL` takes longer. Wait, then reload the page. To follow progress, open a terminal on the instance with `brev shell INSTANCE_NAME` and run:
+The chat page opens before vLLM has downloaded and loaded the model. On the 2026-12-03 fresh deploy the first answer arrived 20 minutes after launch; a larger `MODEL` takes longer. Wait, then reload the page. To follow progress, open a terminal on the instance with `brev shell INSTANCE_NAME` and run:
 
 ```
 sudo docker ps
