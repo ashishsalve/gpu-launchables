@@ -9,7 +9,7 @@
 
 Launchable ID: env-3M7QbAu67oVXAOLqhezAb8g5EVD
 
-No-code fine-tuning of open LLMs in the browser. [LlamaFactory](https://github.com/hiyouga/LLaMA-Factory)'s LlamaBoard web UI runs LoRA, QLoRA and full fine-tuning of 100+ open models, from dataset to exported model, here on one NVIDIA L40S 48GB GPU. Pick a base model at launch; your datasets, checkpoints and exports persist across a stop and start. First step: deploy, open LlamaBoard from the open-llamaboard link, and run a LoRA fine-tune on the bundled `identity` dataset.
+No-code fine-tuning of open LLMs in the browser. [LlamaFactory](https://github.com/hiyouga/LLaMA-Factory)'s LlamaBoard web UI takes 100+ open models from dataset to exported model. Here it runs LoRA and QLoRA fine-tuning of the 4B to 8B launch choices on one NVIDIA L40S 48GB GPU. LlamaFactory itself also supports full fine-tuning (see its README); on 48 GB, plan LoRA or QLoRA. Pick a base model at launch. Datasets, checkpoints and exports are written under `/root/workspace/llamafactory` inside the container. First step: deploy, open LlamaBoard from the open-llamaboard link, and run a LoRA fine-tune on the bundled `identity` dataset.
 
 | Quick facts | |
 | --- | --- |
@@ -74,7 +74,7 @@ hiyouga/llamafactory:0.9.5@sha256:c5e769e047a19f9322800c9881a6270557ef0e6682f014
 - LlamaBoard listens on port 7860 and is reached through the authenticated Brev Secure Link **open-llamaboard**. No other ports are opened, and the LlamaFactory API server is not started.
 - The model is trained and served on your instance's GPU. Model and dataset downloads come from Hugging Face.
 - The service runs with `ipc: host`, as the LlamaFactory documentation recommends, so the data loaders have enough shared memory.
-- The service has `restart: unless-stopped`, so LlamaBoard starts again with the instance.
+- The service has `restart: unless-stopped` in [compose.yaml](compose.yaml).
 
 <details>
 <summary>Advanced: what the start script does</summary>
@@ -129,12 +129,12 @@ Everything lives under `/root/workspace/llamafactory` inside the container:
 - Hugging Face cache: `/root/workspace/llamafactory/hf`
 - LlamaBoard settings: `/root/workspace/llamafactory/llamaboard_config`
 
-It survives a stop and start of the instance. It is removed when the instance is deleted.
+Datasets, checkpoints and exports are written under /root/workspace/llamafactory inside the container. Delete removes them. Copy exports off the instance before you stop or delete it.
 
 ## Stop, start and delete
 
-- **Stop** the instance from the Brev console when you are not training. Your files are kept and nothing needs re-entering after the next start. Storage is still billed while the instance is stopped.
-- **Start** it again: LlamaBoard comes back with your files. A training run that was in progress does not resume by itself; restart it from its last checkpoint in LlamaBoard.
+- **Stop** the instance from the Brev console when you are not training. Copy exports off the instance before you stop it. Storage is still billed while the instance is stopped.
+- **Start** it again from the Brev console. A training run that was in progress does not resume by itself; restart it in LlamaBoard.
 - **Delete** the instance when you are finished. This removes the instance and every file on it, including datasets, checkpoints and exported models. Download or push your models first.
 
 ## Troubleshooting
@@ -179,7 +179,7 @@ A running instance bills by the hour for the GPU you chose; the deploy page show
 
 ### Where do my datasets and checkpoints live?
 
-Under `/root/workspace/llamafactory` inside the container: datasets in `data`, checkpoints and LoRA adapters in `saves`, base models in `models`. They survive Stop and are removed by Delete.
+Under `/root/workspace/llamafactory` inside the container: datasets in `data`, checkpoints and LoRA adapters in `saves`, base models in `models`. Delete removes them. Copy exports off the instance before you stop or delete it.
 
 ### Does anything leave the instance?
 
